@@ -1,0 +1,20 @@
+#!/bin/sh
+# One-shot first-boot cleanup: remove IPv6 addressing from the default config.
+# Kernel IPv6 cannot be compiled out on 25.12 (nftables/firewall4 need it),
+# so this disables the WANv6 client, ULA prefix, RA and DHCPv6 instead.
+
+uci -q delete network.wan6 || true
+uci -q delete network.globals.ula_prefix || true
+uci -q delete network.lan.ip6assign || true
+uci -q delete network.lan.ip6class || true
+uci -q delete network.lan.ip6hint || true
+
+uci -q set dhcp.lan.ra='disabled' || true
+uci -q set dhcp.lan.dhcpv6='disabled' || true
+uci -q set dhcp.lan.ndp='disabled' || true
+uci -q delete dhcp.wan6 || true
+
+uci -q commit network
+uci -q commit dhcp
+
+exit 0
