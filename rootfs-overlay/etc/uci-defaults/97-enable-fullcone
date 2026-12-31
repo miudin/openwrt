@@ -1,0 +1,25 @@
+#!/bin/sh
+# Enable SONiC-style fullcone NAT on first boot.
+# The kernel/firewall4/nftables patches for fullcone come from
+# mufeng05/openwrt-sonic-fullcone (applied in the CI workflow).
+#
+#   firewall.@defaults[0].fullcone = global gate (must be 1)
+#   firewall.@zone[x].fullcone     = per-zone switch (only the wan zone here)
+#   firewall.@zone[x].fullcone_proto = optional protocol filter (empty = all)
+#
+# fw4 probes the nftables "fullcone" expression at startup and silently
+# disables it if the kernel does not support it, so this is safe to preset.
+
+uci -q set firewall.@defaults[0].fullcone='1'
+
+i=0
+while uci -q get "firewall.@zone[$i]" >/dev/null 2>&1; do
+	if [ "$(uci -q get "firewall.@zone[$i].name")" = "wan" ]; then
+		uci -q set "firewall.@zone[$i].fullcone='1'"
+	fi
+	i=$((i + 1))
+done
+
+uci -q commit firewall
+
+exit 0

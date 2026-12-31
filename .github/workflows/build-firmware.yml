@@ -124,6 +124,76 @@ jobs:
       - name: Install feeds
         run: ./scripts/feeds install -a
 
+      - name: Apply SONiC fullcone NAT patches (OpenWrt 25.12)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Official OpenWrt 25.12 has no fullcone NAT support. Apply
+          # mufeng05/openwrt-sonic-fullcone (pinned commit): kernel nf_nat_core /
+          # nft_masq / xt_MASQUERADE patches, plus libnftnl, nftables, firewall4
+          # and luci-app-firewall patches. No extra Kconfig symbol is required:
+          # fullcone is compiled into the existing nft_masq.ko.
+          SONIC_SHA=f87ac2a95b77270af9180a16590cc548617336a1
+          SONIC_DIR=/tmp/sonic-fullcone
+          rm -rf "${SONIC_DIR}"
+          git init -q "${SONIC_DIR}"
+          git -C "${SONIC_DIR}" remote add origin https://github.com/mufeng05/openwrt-sonic-fullcone
+          git -C "${SONIC_DIR}" fetch -q --depth 1 origin "${SONIC_SHA}"
+          git -C "${SONIC_DIR}" checkout -q FETCH_HEAD
+          echo "sonic-fullcone at $(git -C "${SONIC_DIR}" rev-parse HEAD)"
+
+          # --- kernel hack patches (hack-6.12) ---
+          for f in include/kernel-[0-9]*; do
+            [ -f "${f}" ] || continue
+            kv="${f#include/kernel-}"
+            hack="target/linux/generic/hack-${kv}"
+            [ -d "${hack}" ] || continue
+            cp -f "${SONIC_DIR}"/kernel/984-add-sonic-fullcone-support.patch \
+                  "${SONIC_DIR}"/kernel/985-add-sonic-fullcone-to-ipt.patch \
+                  "${SONIC_DIR}"/kernel/986-add-sonic-fullcone-to-nft.patch \
+                  "${SONIC_DIR}"/kernel/987-sonic-fullcone-fix-races-and-drops.patch \
+                  "${hack}/"
+            echo "[kernel] hack-${kv}: 984/985/986/987 copied"
+          done
+
+          # --- iptables: FULLCONE target userspace ---
+          install -D -m 644 "${SONIC_DIR}/patches/iptables/901-sonic-fullcone.patch" \
+            package/network/utils/iptables/patches/901-sonic-fullcone.patch
+
+          # --- libnftnl: fullcone expression serialization ---
+          install -D -m 644 "${SONIC_DIR}/patches/libnftnl/001-libnftnl-add-fullcone-expression-support.patch" \
+            package/libs/libnftnl/patches/001-libnftnl-add-fullcone-expression-support.patch
+          # The patch edits src/Makefile.am; pre-generated Makefile.in would try to
+          # re-run automake-1.17 which is not in the build host, so force autoreconf.
+          if [ -f package/libs/libnftnl/Makefile ] && ! grep -q '^PKG_FIXUP:=.*autoreconf' package/libs/libnftnl/Makefile; then
+            sed -i '/^include \$(INCLUDE_DIR)\/package\.mk/i PKG_FIXUP:=autoreconf' package/libs/libnftnl/Makefile
+            echo "[libnftnl] PKG_FIXUP:=autoreconf added"
+          fi
+
+          # --- nftables: fullcone CLI / JSON support ---
+          install -D -m 644 "${SONIC_DIR}/patches/nftables/002-nftables-add-fullcone-expression-support.patch" \
+            package/network/utils/nftables/patches/002-nftables-add-fullcone-expression-support.patch
+          install -D -m 644 "${SONIC_DIR}/patches/nftables/003-nftables-handle-fullcone-in-json-parser-and-optimizer.patch" \
+            package/network/utils/nftables/patches/003-nftables-handle-fullcone-in-json-parser-and-optimizer.patch
+
+          # --- firewall4: per-zone / per-protocol fullcone ---
+          install -D -m 644 "${SONIC_DIR}/firewall/firewall4/001-sonic-fullcone.patch" \
+            package/network/config/firewall4/patches/001-sonic-fullcone.patch
+
+          # --- firewall3 (not built, keep the tree consistent) ---
+          install -D -m 644 "${SONIC_DIR}/firewall/firewall3/001-sonic-fullcone.patch" \
+            package/network/config/firewall/patches/001-sonic-fullcone.patch
+
+          # --- LuCI: fullcone options in luci-app-firewall ---
+          install -D -m 644 "${SONIC_DIR}/patches/luci-app-firewall/001-add-fullcone-options.patch" \
+            feeds/luci/applications/luci-app-firewall/patches/001-add-fullcone-options.patch
+          # po/ files are not patched by the build system; append zh_Hans strings.
+          if [ -f feeds/luci/applications/luci-app-firewall/po/zh_Hans/firewall.po ]; then
+            cat "${SONIC_DIR}/translations/zh_Hans.po" >> feeds/luci/applications/luci-app-firewall/po/zh_Hans/firewall.po
+            echo "[luci] zh_Hans translation appended"
+          fi
+          echo "SONiC fullcone patches applied"
+
       - name: Generate .config
         shell: bash
         run: |

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Force LuCI to Simplified Chinese on first boot.
+# Language strings come from the luci-i18n-*-zh-cn packages selected in
+# firmware.config; this only changes the default from "auto" (browser language)
+# to zh_cn so the UI is Chinese regardless of the client's Accept-Language header.
+
+uci -q set luci.main.lang='zh_cn'
+uci -q commit luci
+
+exit 0
