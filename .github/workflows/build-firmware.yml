@@ -105,6 +105,22 @@ jobs:
           git clone --depth 1 -b openwrt-25.12 \
             https://github.com/dl12345/luci-app-mwan3.git feeds/luci/applications/luci-app-mwan3
 
+      - name: Pin xray-core 26.7.28 for Go 1.26 (OpenWrt 25.12 toolchain)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # passwall-packages main tracks the latest Xray-core, whose go.mod
+          # now requires Go >= 1.27 while OpenWrt 25.12 ships Go 1.26.12.
+          # 26.7.28 is the newest Xray-core release that builds with Go 1.26.
+          xray_mk="feeds/passwall_packages/xray-core/Makefile"
+          if [ ! -f "${xray_mk}" ]; then
+            echo "::error::Missing ${xray_mk}"
+            exit 1
+          fi
+          sed -i -E 's/^PKG_VERSION:=.*/PKG_VERSION:=26.7.28/' "${xray_mk}"
+          sed -i -E 's/^PKG_HASH:=.*/PKG_HASH:=a9afe86349c7bd3e6cae60125e62a5ada09d102e1a2760623e77c24a84dbfb46/' "${xray_mk}"
+          grep -E '^PKG_(NAME|VERSION|HASH):=' "${xray_mk}"
+
       - name: Install feeds
         run: ./scripts/feeds install -a
 
