@@ -1,6 +1,15 @@
 name: Build OpenWrt Firmware
 
 on:
+  # Auto-build on every push that changes build inputs (x86/64, generic).
+  push:
+    branches:
+      - openwrt-25.12
+    paths:
+      - 'firmware.config'
+      - 'feeds.conf.default'
+      - 'rootfs-overlay/**'
+      - '.github/workflows/build-firmware.yml'
   workflow_dispatch:
     inputs:
       target:
@@ -38,15 +47,15 @@ concurrency:
 
 jobs:
   build:
-    name: Build ${{ inputs.target }}/${{ inputs.subtarget }} (${{ inputs.device }})
+    name: Build ${{ inputs.target || 'x86' }}/${{ inputs.subtarget || '64' }} (${{ inputs.device || 'generic' }})
     runs-on: ubuntu-22.04
     timeout-minutes: 360
 
     env:
-      TARGET: ${{ inputs.target }}
-      SUBTARGET: ${{ inputs.subtarget }}
-      DEVICE: ${{ inputs.device }}
-      EXTRA_PACKAGES: ${{ inputs.extra_packages }}
+      TARGET: ${{ inputs.target || 'x86' }}
+      SUBTARGET: ${{ inputs.subtarget || '64' }}
+      DEVICE: ${{ inputs.device || 'generic' }}
+      EXTRA_PACKAGES: ${{ inputs.extra_packages || '' }}
 
     steps:
       - name: Free disk space on runner
