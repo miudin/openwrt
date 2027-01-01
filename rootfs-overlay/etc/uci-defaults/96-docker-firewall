@@ -1,0 +1,31 @@
+#!/bin/sh
+# Set up the fw4 firewall zone for the Docker bridge (docker0).
+#
+# dockerd's own boot-time `uciadd` (see /etc/init.d/dockerd) creates the
+# network interface 'docker', the bridge device 'docker0' and a firewall zone
+# 'docker' with input/output/forward ACCEPT -- but WITHOUT NAT masquerade.
+# Because dockerd's iptables integration is disabled (see /etc/config/dockerd),
+# nothing NATs container traffic, so containers cannot reach the internet.
+#
+# This uci-defaults script runs before dockerd's boot(), so it pre-creates the
+# 'docker' zone with masquerade + MSS clamping. dockerd's later `uciadd` only
+# re-adds the network list and leaves these options intact.
+
+if ! uci -q get firewall.docker >/dev/null 2>&1; then
+	uci -q add firewall zone
+	uci -q rename firewall.@zone[-1]='docker'
+	uci -q set firewall.@zone[-1].name='docker'
+	uci -q set firewall.@zone[-1].input='ACCEPT'
+	uci -q set firewall.@zone[-1].output='ACCEPT'
+	uci -q set firewall.@zone[-1].forward='ACCEPT'
+fi
+
+# NAT masquerade + MSS clamp (idempotent; dockerd's uciadd does not touch these).
+uci -q set firewall.docker.masq='1'
+uci -q set firewall.docker.mtu_fix='1'
+uci -q del_list firewall.docker.network='docker'
+uci -q add_list firewall.docker.network='docker'
+
+uci -q commit firewall
+
+exit 0

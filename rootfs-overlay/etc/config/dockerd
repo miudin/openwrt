@@ -1,0 +1,24 @@
+# Docker daemon configuration (firmware overlay).
+# See /etc/init.d/dockerd for the full list of supported options.
+
+config globals 'globals'
+	option data_root '/opt/docker/'
+	option log_level 'warn'
+	# OpenWrt 25.12 runs firewall4 (nftables). dockerd's default iptables
+	# integration emits iptables-nft rules that fw4 flushes on every reload
+	# (WAN reconnect, firewall change, mwan3 failover), which drops the
+	# container MASQUERADE rule and breaks outbound connectivity ("无法联网").
+	# Disable dockerd's own iptables/ip6tables management and let the dedicated
+	# 'docker' firewall zone (NAT masquerade + MSS clamp, set up by
+	# /etc/uci-defaults/96-docker-firewall) handle container NAT instead.
+	#
+	# Tradeoff: `docker run -p <host>:<container>` port publishing is no longer
+	# configured automatically. Use `--network host`, or add an explicit fw4
+	# DNAT/traffic rule for the port you want to publish.
+	option iptables '0'
+	option ip6tables '0'
+
+	# Pulling from Docker Hub is often blocked/rate-limited in mainland China.
+	# Uncomment one (or more) mirror(s) if image pulls fail with a network error:
+	#	list registry_mirrors 'https://docker.m.daocloud.io'
+	#	list registry_mirrors 'https://docker.1ms.run'
