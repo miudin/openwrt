@@ -124,7 +124,7 @@ jobs:
       - name: Install feeds
         run: ./scripts/feeds install -a
 
-      - name: Rename Dockerman menu title to Docker
+      - name: Customize LuCI menu titles (Dockerman/Docker, DDNS in English)
         shell: bash
         run: |
           set -euo pipefail
@@ -140,6 +140,14 @@ jobs:
           po="feeds/luci/applications/luci-app-dockerman/po/zh_Hans/dockerman.po"
           if [ -f "${po}" ]; then
             sed -i 's/^msgstr "Dockerman JS"/msgstr "Docker"/' "${po}"
+          fi
+          # DDNS: keep the menu in English. The zh_Hans po translates the menu
+          # title msgid "Dynamic DNS" to "动态 DNS"; revert that single entry so
+          # the sidebar shows "Dynamic DNS".
+          ddns_po="feeds/luci/applications/luci-app-ddns/po/zh_Hans/ddns.po"
+          if [ -f "${ddns_po}" ]; then
+            sed -i '/^msgid "Dynamic DNS"$/{n;s/^msgstr .*/msgstr "Dynamic DNS"/}' "${ddns_po}"
+            grep -n -A1 '^msgid "Dynamic DNS"$' "${ddns_po}"
           fi
 
       - name: Apply SONiC fullcone NAT patches (OpenWrt 25.12)
