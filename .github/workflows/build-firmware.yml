@@ -124,6 +124,24 @@ jobs:
       - name: Install feeds
         run: ./scripts/feeds install -a
 
+      - name: Rename Dockerman menu title to Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The LuCI sidebar shows "Dockerman JS": the title is hardcoded in the
+          # menu.d JSON, and the zh_Hans translation leaves it untranslated.
+          # Shorten it to "Docker" (no translation entry -> shown verbatim).
+          menu="feeds/luci/applications/luci-app-dockerman/root/usr/share/luci/menu.d/luci-app-dockerman.json"
+          if [ -f "${menu}" ]; then
+            sed -i 's/"Dockerman JS"/"Docker"/g' "${menu}"
+            grep -n '"title": "Docker"' "${menu}"
+          fi
+          # Also update the zh_Hans string for consistency.
+          po="feeds/luci/applications/luci-app-dockerman/po/zh_Hans/dockerman.po"
+          if [ -f "${po}" ]; then
+            sed -i 's/^msgstr "Dockerman JS"/msgstr "Docker"/' "${po}"
+          fi
+
       - name: Apply SONiC fullcone NAT patches (OpenWrt 25.12)
         shell: bash
         run: |
